@@ -28,6 +28,7 @@
      - 5.2.2 Phase 2: ระบบวิเคราะห์ภาพถ่ายดาวเทียมแบบผสมผสาน 2 ขั้นตอน (2-Stage Hybrid Vision Pipeline)
      - 5.2.3 Phase 3: กลไกการประเมินราคาและทำนายแนวโน้มในอนาคต (Dual-Engine Valuation & Future Prediction)
      - 5.2.4 Phase 4: วงจรการเรียนรู้แบบวงปิดและการรีเทรนอัตโนมัติ (3-State Closed-Loop Retraining & MLOps)
+     - 5.2.5 Phase 5: สถาปัตยกรรมและการรีเทรนโมเดลวิทัศน์คอมพิวเตอร์ (Autonomous Vision Pipeline & Retraining Dataflow)
 6. [ผลการทดลองและผลการทำงาน (Experimental Results & Guidelines)](#6-ผลการทดลองและผลการทำงาน-experimental-results--guidelines)
    - 6.1 แนวทางการนำเสนอผลการประเมินความแม่นยำของแบบจำลองราคา
    - 6.2 แนวทางการนำเสนอผลการสกัดรูปแปลงอาคารและสแกนเรดาร์
@@ -382,9 +383,9 @@ flowchart LR
     Engine1 --> UserViewFilter{"ผู้ใช้งานระบบ\nคือใคร?"}
     Engine2 --> UserViewFilter
 
-    UserViewFilter -->|User ทั่วไป (General Public)| UserOutput["แผงทำนายราคาในอนาคต (Future Prediction Panel)\n- ล็อกผลลัพธ์เป็น ARIMAX (User Production Active)\n- แสดงราคาประเมินต่อ ตร.ว., ราคารวม, และ % เติบโต\n- ปิดปุ่มสลับโมเดลและซ่อนตารางเปรียบเทียบเพื่อป้องกันความสับสน"]
+    UserViewFilter -->|"ผู้ใช้งานทั่วไป [General Public]"| UserOutput["แผงทำนายราคาในอนาคต (Future Prediction Panel)\n- ล็อกผลลัพธ์เป็น ARIMAX (User Production Active)\n- แสดงราคาประเมินต่อ ตร.ว., ราคารวม, และ % เติบโต\n- ปิดปุ่มสลับโมเดลและซ่อนตารางเปรียบเทียบเพื่อป้องกันความสับสน"]
 
-    UserViewFilter -->|ผู้ดูแลระบบ (Admin MLOps)| AdminOutput["แผงควบคุมแอดมิน (Admin MLOps Console)\n- เครื่องมือ Round-by-Round Model Comparison Inspector\n- เปรียบเทียบผลทำนายจริง: XGBoost vs ARIMAX\n- เทียบส่วนต่างราคาจริงกรมธนารักษ์ (Ground Truth Residual)"]
+    UserViewFilter -->|"ผู้ดูแลระบบ [Admin MLOps]"| AdminOutput["แผงควบคุมแอดมิน (Admin MLOps Console)\n- เครื่องมือ Round-by-Round Model Comparison Inspector\n- เปรียบเทียบผลทำนายจริง: XGBoost vs ARIMAX\n- เทียบส่วนต่างราคาจริงกรมธนารักษ์ (Ground Truth Residual)"]
 ```
 
 * **การล็อกโมเดล ARIMAX สำหรับผู้ใช้งานทั่วไป:**
@@ -438,6 +439,85 @@ stateDiagram-v2
     State3 --> AutoRetrainTrigger: ทริกเกอร์ระบบตรวจเช็คอัตโนมัติ
     AutoRetrainTrigger --> [*]: โมเดลใหม่พร้อมใช้งานแบบ Hot-Swap (0 Downtime)
 ```
+
+
+
+#### 5.2.5 Phase 5: สถาปัตยกรรมและการรีเทรนโมเดลวิทัศน์คอมพิวเตอร์ (Autonomous Vision Pipeline & Retraining Dataflow)
+
+นอกเหนือจากโมเดลประเมินราคาที่ดิน (XGBoost และ ARIMAX) แล้ว ระบบ GeoPrice AI ยังมีระบบวิทัศน์คอมพิวเตอร์ (Computer Vision Ecosystem) ที่ทำงานร่วมกันระหว่าง **YOLOv8 Bounding Box Detector** สำหรับตรวจจับและนับความหนาแน่นสิ่งปลูกสร้างในรัศมี 200 เมตร และ **FastSAM (Segment Anything Model) Foundation AI** สำหรับสกัดรูปทรงเรขาคณิตของหลังคาอาคารแบบ Zero-Shot
+
+> **📌 หมายเหตุระบุการแบ่งงาน:**  
+> ในส่วนของการคัดเลือกภาพ การกำหนดคลาสอ็อบเจกต์ (Class: house/building) และการฝึกสอน/ปรับจูนแบบจำลอง YOLOv8 (Hyperparameter Fine-Tuning) **ได้รับการพัฒนาร่วมกับสมาชิกในกลุ่มผู้รับผิดชอบด้าน AI Modeling** โดยส่วนงานวิศวกรรมระบบและ MLOps ได้สร้างโครงสร้างพื้นฐานสำหรับรองรับการดึงข้อมูล การจัดคิว และวงจรการ Retrain อัตโนมัติไว้รองรับ
+
+##### 1. แหล่งข้อมูลสำหรับการฝึกสอนโมเดลวิทัศน์ (Dual Data Sources)
+ระบบได้ออกแบบให้โมเดล Vision สามารถเข้าถึงชุดข้อมูลภาพถ่ายดาวเทียมความละเอียดสูง (Resolution ~0.296 m/pixel) จาก 2 แหล่งหลัก:
+* **แหล่งข้อมูลที่ 1 (User AOI Interaction Patches):** ทุกครั้งที่ผู้ใช้งานคลิกสแกนเรดาร์บนแผนที่ ระบบจะทำการตัดครอปภาพถ่ายดาวเทียมบริเวณแปลงที่ดินและบันทึกภาพลงใน MinIO S3 `images/user_triggers/` พร้อมทั้งบันทึกพิกัด Bounding Box และโพลีกอนตั้งต้น ซึ่งเมื่อผ่านการตรวจสอบและปรับแก้จากแอดมิน (HITL Verified) จะกลายเป็นข้อมูลสอน (Ground Truth Training Data) สดใหม่ทันที
+* **แหล่งข้อมูลที่ 2 (Multi-Cycle Master Satellite Archive):** คลังภาพถ่ายดาวเทียมประวัติศาสตร์ย้อนหลัง 10 รอบเวลา (10 ไตรมาส ครอบคลุมปี 2022 - 2026) จำนวน **10,000 ภาพ** ซึ่งบันทึก Rectilinear BBox ของสิ่งปลูกสร้างในอำเภอหาดใหญ่ไว้มากกว่า **377,000+ กล่องข้อความ** จัดเก็บอย่างเป็นระบบบน MinIO S3 Bucket `images/`
+
+##### 2. ผังกระบวนการไหลของข้อมูลการรีเทรนโมเดล Vision (Vision Retraining Dataflow Diagram)
+
+```mermaid
+flowchart TD
+    subgraph DataSources ["📥 แหล่งข้อมูลฝึกสอนภาพถ่ายดาวเทียม - Dual Data Sources"]
+        Src1["แหล่งที่ 1: User AOI Interactions\n- ภาพและ BBox สดจากการสแกนของผู้ใช้\n- MinIO: images/user_triggers/\n- ผ่านการตรวจแก้จาก HITL"]
+        Src2["แหล่งที่ 2: Multi-Cycle Master Archive\n- คลังภาพถ่ายดาวเทียม 10 ไตรมาส 2022-2026\n- 10,000 ภาพถ่ายดาวเทียมความละเอียดสูง\n- 377,000+ BBox Annotations"]
+    end
+
+    subgraph TriggerModes ["⚙️ กลไกการสั่ง Retrain 3 รูปแบบ - Trigger Modes"]
+        Mode1["1. Autonomous 24h Scheduler - Full-Auto\n- ทำงานผ่าน Background Daemon ใน FastAPI\n- นับเวลาถอยหลังรอบ 24 ชั่วโมงอัตโนมัติ\n- รันแบบ 0 Human Intervention ไม่ต้องมีคนกด"]
+        Mode2["2. Semi-Auto HITL Gate - ผ่าน Label Studio\n- ภาพชุดใหม่เข้า images/latest/\n- รัน Batch Auto-Labeling ด้วย YOLO ปัจจุบัน\n- แอดมินตรวจแก้ใน Label Studio แล้วกดยืนยัน"]
+        Mode3["3. Manual On-Demand Retrain\n- แอดมินสั่งรันผ่าน Admin Dashboard ทันที\n- กำหนดจำนวน Epochs เอง 1 ถึง 50 Epochs"]
+    end
+
+    Src1 --> TriggerModes
+    Src2 --> TriggerModes
+
+    TriggerModes --> RedisQ["ยิงงาน retrain_vision_model\nเข้าคิวเบื้องหลัง arq:queue_training"]
+    
+    subgraph TrainerWorker ["⚡ กระบวนการเทรนบน AI Worker - Trainer Engine"]
+        DataPrep["จัดเตรียมชุดข้อมูล YOLO Format\n- สร้าง data.yaml: train/val split 80:20"]
+        TrainLoop["รัน Transfer Learning Fine-Tuning บน GPU RTX 5060\n- Data Augmentations: Flip, Scale, HSV, Mosaic\n- Optimizer: AdamW / SGD มาตรฐาน 20 Epochs\n- Image Size = 640x640, Batch Size = 16"]
+        MetricEval["ประเมินผลตัวชี้วัดความแม่นยำ:\n- mAP@0.5 = 0.9680 (96.8%)\n- Precision = 0.942, Recall = 0.951\n- Box Loss, Cls Loss, DFL Loss"]
+        DataPrep --> TrainLoop --> MetricEval
+    end
+
+    RedisQ --> TrainerWorker
+
+    subgraph DeployAndLog ["🚀 การบันทึกผลและการนำไปใช้จริง - Deployment and Hot-Swap"]
+        MinIODeploy["อัปโหลดน้ำหนักโมเดลใหม่เข้า MinIO S3:\n- s3://models/model_Yolov8/YOLO_24h_cycle.pt\n- อัปเดต Slot 3 ใน active_model_slots.json"]
+        MLflowLog["บันทึก Run Metrics สู่ MLflow Tracking Server:\n- Loss, Precision, Recall, mAP50\n- ลงทะเบียนโมเดลเข้าสู่ Model Registry"]
+        HotReload["Inference Worker รีโหลดน้ำหนักโมเดลใหม่เข้าหน่วยความจำสด\n- Hot-Swap Memory Pool: 0 Downtime"]
+    end
+
+    MetricEval --> MinIODeploy
+    MetricEval --> MLflowLog
+    MinIODeploy --> HotReload
+```
+
+##### 3. กลไกการรีเทรน 3 รูปแบบ (3 Retraining Operational Modes)
+1. **โหมดที่ 1: Autonomous 24-Hour Vision Scheduler (Full-Auto, 0 Human Intervention)**
+   * ทำงานผ่าน Background Service ใน FastAPI (`vision_scheduler.py`) ซึ่งถูกสตาร์ตพร้อมเซิร์ฟเวอร์
+   * ทำการนับเวลาถอยหลัง 24 ชั่วโมง (86,400 วินาที) เมื่อครบกำหนดเวลา ระบบจะส่งคำสั่ง `retrain_vision_model` ไปยัง Redis `arq:queue_training` โดยอัตโนมัติ
+   * ทำการรวมข้อมูลทั้ง 10 ไตรมาส (10,000 ภาพ) ร่วมกับภาพใหม่จากผู้ใช้ ทำการ Fine-tune บน GPU NVIDIA RTX 5060 เป็นเวลา 20 Epochs
+   * เมื่อเสร็จสิ้น จะบันทึกไฟล์น้ำหนักโมเดลลง MinIO S3 ภายใต้ชื่อ `model_Yolov8/YOLO_24h_cycle_<timestamp>.pt` และอัปเดตโมเดลใช้งานจริงใน Slot 3 ทันทีโดยไม่ต้องมีมนุษย์เข้ามาแทรกแซง
+2. **โหมดที่ 2: Semi-Auto HITL Gate (ผ่าน Label Studio & QuickPolygonEditor)**
+   * ออกแบบมาสำหรับกรณีที่มีภาพถ่ายดาวเทียมชุดใหม่ถูกอัปโหลดเข้ามาในโฟลเดอร์ `images/latest/` (เช่น ภาพสำรวจรอบปีใหม่)
+   * ระบบ Data Ingest Service จะสั่งรัน **Batch Auto-Labeling** เพื่อให้โมเดล YOLO ปัจจุบันสร้าง BBox เบื้องต้น
+   * จากนั้นซิงก์ภาพและคำอธิบายเข้าสู่ **Label Studio** (ผ่าน `/api/v1/annotation/sync-label-studio`)
+   * ผู้เชี่ยวชาญเข้าตรวจสอบ ปรับแก้ BBox ที่คลาดเคลื่อนใน Label Studio หรือผ่านหน้าต่าง QuickPolygonEditor ในหน้าเว็บ
+   * เมื่อตรวจสอบครบถ้วน แอดมินกดปุ่ม **"ยืนยันและสั่ง Retrain (Semi-Auto Gate B)"** บน Admin Console เพื่อส่งงานเข้าคิวเทรน
+3. **โหมดที่ 3: Manual On-Demand Retrain**
+   * แอดมินสามารถกำหนดรอบข้อมูลเฉพาะ (เช่น เลือกรอบ `2026_07-12` หรือเลือกทุกรอบ `all`) และระบุจำนวน Epochs ได้ตามต้องการ (1 ถึง 50 Epochs) เพื่อทดลองประเมินผลการเรียนรู้
+
+##### 4. การจัดการโมเดล Foundation AI (FastSAM on MinIO S3)
+* สำหรับโมเดล **FastSAM-s.pt** (ขนาด ~23.8 MB) ซึ่งทำหน้าที่เป็น Zero-Shot Roof Polygon Extractor ระบบได้ย้ายไฟล์ขึ้นสู่ MinIO S3 Object Storage ที่ `s3://models/foundation_models/FastSAM-s.pt`
+* ตัวฟังก์ชัน `get_fastsam_model()` ใน [contour_extractor.py](file:///D:/Geo-price/ai_worker/contour_extractor.py) จะตรวจสอบว่ามีไฟล์แคชอยู่ใน `/tmp/geoprice_FastSAM-s.pt` หรือไม่ หากยังไม่มี จะดาวน์โหลดจาก MinIO มาจัดเก็บไว้ และโหลดขึ้น GPU/CPU memory
+* เทคนิคนี้ทำให้คอนเทนเนอร์ AI Worker มีความเป็นอิสระแบบ Cloud-Native ไม่ต้องผูกติดกับไฟล์บนเครื่องโฮสต์ และมีระบบ Fallback สำรองหากการเชื่อมต่อ S3 มีปัญหา
+
+##### 5. การปรับจูนพารามิเตอร์และการนำไปใช้จริงแบบ Hot-Swap (Inference Hot-Swap)
+* **ค่าพารามิเตอร์มาตรฐานในการตรวจจับ:** กำหนดค่า Confidence Threshold สำหรับการสแกนเรดาร์และการตรวจจับสิ่งปลูกสร้างไว้ที่ **0.30** ทั้ง Full-Stack (Frontend, Backend API, AI Worker) เพื่อให้ได้ความสมดุลสูงสุดระหว่าง Precision (ลดการตรวจจับผิดพลาด) และ Recall (ไม่พลาดอาคารจริง)
+* **Hot-Swap Deployment (Zero Downtime):** เมื่อ Trainer Worker เทรนเสร็จและอัปเดตไฟล์ `active_model_slots.json` ใน MinIO เซอร์วิส Inference Worker จะสลับพอยน์เตอร์ตัวแปร `_yolo_model` ในหน่วยความจำไปยังโมเดลใหม่ทันที ทำให้การประเมินราคาและการสแกนเรดาร์ของผู้ใช้งานได้รับความแม่นยำจากโมเดลใหม่ในทันทีโดยไม่ต้องรีสตาร์ตเซิร์ฟเวอร์
+
 
 ---
 
