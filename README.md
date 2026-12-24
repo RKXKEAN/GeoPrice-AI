@@ -2,6 +2,8 @@
 > **Spatio-Temporal AI Platform for Automated Land Valuation & MLOps Ecosystem**  
 > แพลตฟอร์มปัญญาประดิษฐ์เชิงพื้นที่และเวลาสำหรับการประเมินมูลค่าที่ดิน ทำนายแนวโน้มราคาล่วงหน้า และระบบบริหารจัดการวงจรชีวิตโมเดล (MLOps) ครบวงจรสำหรับพื้นที่เทศบาลนครหาดใหญ่ จังหวัดสงขลา
 
+🌐 **Language:** **🇹🇭 ภาษาไทย** | [🇬🇧 English](README.en.md)
+
 ---
 
 ## 📑 สารบัญ (Table of Contents)
@@ -272,7 +274,8 @@ Geo-price/
 ├── docs/                          # เอกสารประกอบ สถาปัตยกรรม และไดอะแกรมระบบ
 ├── compose.yml                    # Docker Compose Orchestration สำหรับ 9 เซอร์วิสหลัก
 ├── .env                           # ตัวแปรสภาพแวดล้อมระบบ (Environment Variables)
-└── README.md                      # คู่มือฉบับสมบูรณ์นี้
+├── README.md                      # คู่มือฉบับสมบูรณ์ภาษาไทย
+└── README.en.md                   # คู่มือฉบับสมบูรณ์ภาษาอังกฤษ (English Version)
 ```
 
 ---
