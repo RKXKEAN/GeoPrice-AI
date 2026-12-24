@@ -9,7 +9,8 @@ __pycache__/
 *.pt
 .uv/
 uv.lock
-docs/
+docs/*
+!docs/README.th.md
 
 # Docker Volumes / Local Data (ห้ามนำขึ้น Git เด็ดขาด)
 postgres_data/
@@ -22,3 +23,4 @@ ai_worker/*.csv
 *harvested*.json
 PROJECT_KNOWLEDGE.md
 PROJECT_REPORT_AND_BROCHURE.md
+PROJECT_REPORT.md
